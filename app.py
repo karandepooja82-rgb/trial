@@ -6,12 +6,11 @@ import hashlib
 import secrets
 import io
 import re
-from contextlib import contextmanager
 from datetime import datetime
 
-# =====================================================
-# 1. PAGE CONFIGURATION
-# =====================================================
+# --------------------------------------------------
+# APP CONFIGURATION
+# --------------------------------------------------
 
 st.set_page_config(
     page_title="EduScope | Student Opportunity Platform",
@@ -22,1297 +21,1110 @@ st.set_page_config(
 
 DB_FILE = "eduscope.db"
 
-CATEGORIES = {
-    "Summer Programs": "☀️",
-    "Competitions": "🏆",
-    "Extracurricular Activities": "🎨",
-    "Admitted Students": "🎓"
-}
+DATABASE_CATEGORIES = [
+    "Summer Programs",
+    "Competitions",
+    "Extracurricular Activities",
+    "Admitted Students"
+]
 
-# =====================================================
-# 2. DATABASE CONNECTION
-# =====================================================
-
-@contextmanager
-def db_connection():
-    conn = sqlite3.connect(DB_FILE)
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
-
-
-def initialise_database():
-    with db_connection() as conn:
-
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                email TEXT UNIQUE NOT NULL,
-                password TEXT NOT NULL,
-                salt TEXT NOT NULL,
-                role TEXT NOT NULL,
-                created_at TEXT
-            )
-        """)
-
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS databases (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                category TEXT NOT NULL,
-                filename TEXT NOT NULL,
-                file_data BLOB NOT NULL,
-                uploaded_by TEXT,
-                uploaded_at TEXT
-            )
-        """)
-
-
-initialise_database()
-
-# =====================================================
-# 3. PASSWORD SECURITY
-# =====================================================
-
-def hash_password(password, salt=None):
-
-    if salt is None:
-        salt = secrets.token_hex(16)
-
-    hashed = hashlib.pbkdf2_hmac(
-        "sha256",
-        password.encode("utf-8"),
-        salt.encode("utf-8"),
-        310000
-    ).hex()
-
-    return hashed, salt
-
-
-def verify_password(password, stored_hash, salt):
-
-    hashed, _ = hash_password(password, salt)
-
-    return secrets.compare_digest(
-        hashed,
-        stored_hash
-    )
-
-
-# =====================================================
-# 4. USER MANAGEMENT
-# =====================================================
-
-def total_users():
-
-    with db_connection() as conn:
-        return conn.execute(
-            "SELECT COUNT(*) FROM users"
-        ).fetchone()[0]
-
-
-def create_user(name, email, password, role):
-
-    hashed, salt = hash_password(password)
-
-    try:
-        with db_connection() as conn:
-
-            conn.execute("""
-                INSERT INTO users
-                (name, email, password, salt, role, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
-            """, (
-                name.strip(),
-                email.strip().lower(),
-                hashed,
-                salt,
-                role,
-                datetime.now().strftime("%Y-%m-%d %H:%M")
-            ))
-
-        return True
-
-    except sqlite3.IntegrityError:
-        return False
-
-
-def authenticate(email, password):
-
-    with db_connection() as conn:
-
-        user = conn.execute("""
-            SELECT name, email, password, salt, role
-            FROM users
-            WHERE email = ?
-        """, (email.strip().lower(),)).fetchone()
-
-    if user:
-
-        if verify_password(password, user[2], user[3]):
-
-            return {
-                "name": user[0],
-                "email": user[1],
-                "role": user[4]
-            }
-
-    return None
-
-
-def get_all_users():
-
-    with db_connection() as conn:
-
-        return conn.execute("""
-            SELECT name, email, role, created_at
-            FROM users
-            ORDER BY id
-        """).fetchall()
-
-
-# =====================================================
-# 5. EXCEL DATABASE MANAGEMENT
-# =====================================================
-
-def save_database(category, filename, file_data, uploaded_by):
-
-    with db_connection() as conn:
-
-        conn.execute("""
-            INSERT INTO databases
-            (category, filename, file_data, uploaded_by, uploaded_at)
-            VALUES (?, ?, ?, ?, ?)
-        """, (
-            category,
-            filename,
-            sqlite3.Binary(file_data),
-            uploaded_by,
-            datetime.now().strftime("%Y-%m-%d %H:%M")
-        ))
-
-
-def get_databases(category=None):
-
-    with db_connection() as conn:
-
-        if category:
-
-            return conn.execute("""
-                SELECT id, filename, uploaded_at, uploaded_by
-                FROM databases
-                WHERE category = ?
-                ORDER BY id DESC
-            """, (category,)).fetchall()
-
-        return conn.execute("""
-            SELECT id, category, filename, uploaded_at, uploaded_by
-            FROM databases
-            ORDER BY id DESC
-        """).fetchall()
-
-
-def get_file(file_id):
-
-    with db_connection() as conn:
-
-        return conn.execute("""
-            SELECT filename, file_data
-            FROM databases
-            WHERE id = ?
-        """, (file_id,)).fetchone()
-
-
-def delete_database(file_id):
-
-    with db_connection() as conn:
-
-        conn.execute(
-            "DELETE FROM databases WHERE id = ?",
-            (file_id,)
-        )
-
-
-# =====================================================
-# 6. CUSTOM COLOUR DESIGN
-# =====================================================
+# --------------------------------------------------
+# LIGHT THEME - NO DARK COLOURS
+# --------------------------------------------------
 
 st.markdown("""
 <style>
 
-/* Main background */
-
+/* Main application */
 .stApp {
-    background-color: #F5F8FC;
-    color: #26364B;
+    background-color: #F7FAFD;
+    color: #607D99;
 }
 
 /* Main content */
-
-[data-testid="stMain"] {
-    background-color: #F5F8FC;
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
 }
 
-/* General text */
-
-.stApp p,
-.stApp label,
-.stApp h1,
-.stApp h2,
-.stApp h3,
-.stApp h4 {
-    color: #26364B;
-}
-
-/* Sidebar - light blue */
-
+/* Sidebar */
 [data-testid="stSidebar"] {
-    background-color: #EAF1F8;
-    border-right: 1px solid #D6E1ED;
+    background-color: #EDF5FC;
+    border-right: 1px solid #DCEAF6;
 }
 
 [data-testid="stSidebar"] * {
-    color: #17365D !important;
+    color: #6485A5 !important;
 }
 
-/* Sidebar radio navigation */
-
-[data-testid="stSidebar"] div[role="radiogroup"] label {
-    background-color: transparent;
-    border-radius: 8px;
-    padding: 9px;
+/* Headings */
+h1, h2, h3, h4 {
+    color: #6689AC !important;
 }
 
-[data-testid="stSidebar"] div[role="radiogroup"] label:hover {
-    background-color: #D6E5F5;
+/* Normal text */
+p, label, span, div {
+    font-weight: 400;
 }
 
-/* Input fields */
+/* Cards */
+.edu-card {
+    background-color: #FFFFFF;
+    border: 1px solid #E2EDF7;
+    border-radius: 15px;
+    padding: 22px;
+    min-height: 135px;
+    box-shadow: 0 2px 8px rgba(130, 160, 190, 0.07);
+}
 
+.edu-card h3 {
+    color: #6689AC;
+    font-size: 20px;
+    margin-bottom: 10px;
+}
+
+.edu-card p {
+    color: #7892AA;
+    font-size: 14px;
+}
+
+/* Buttons - pastel blue */
+.stButton > button,
+.stDownloadButton > button {
+    background-color: #E3EFFB !important;
+    color: #527CA3 !important;
+    border: 1px solid #C9DDF0 !important;
+    border-radius: 9px !important;
+    font-weight: 600 !important;
+    min-height: 40px;
+}
+
+.stButton > button:hover,
+.stDownloadButton > button:hover {
+    background-color: #D5E7F8 !important;
+    color: #456F96 !important;
+    border-color: #B9D2EA !important;
+}
+
+/* Inputs */
 .stTextInput input,
 .stTextArea textarea,
 .stNumberInput input {
     background-color: #FFFFFF !important;
-    color: #26364B !important;
-    border: 1px solid #C5D2E0 !important;
+    color: #58738E !important;
+    border: 1px solid #D4E2EF !important;
     border-radius: 8px !important;
 }
 
 /* Select boxes */
-
 .stSelectbox div[data-baseweb="select"] > div,
 .stMultiSelect div[data-baseweb="select"] > div {
     background-color: #FFFFFF !important;
-    color: #26364B !important;
-    border-color: #C5D2E0 !important;
+    color: #58738E !important;
+    border-color: #D4E2EF !important;
 }
 
 /* Dropdown options */
-
-[data-baseweb="popover"],
-[data-baseweb="menu"] {
+div[data-baseweb="popover"],
+div[data-baseweb="menu"],
+ul[data-testid="stSelectboxVirtualDropdown"] {
     background-color: #FFFFFF !important;
 }
 
-[data-baseweb="popover"] *,
-[data-baseweb="menu"] * {
-    color: #26364B !important;
+div[data-baseweb="option"] {
+    background-color: #FFFFFF !important;
+    color: #58738E !important;
 }
 
-/* Selected dropdown values */
-
-.stSelectbox [data-baseweb="select"] *,
-.stMultiSelect [data-baseweb="select"] * {
-    color: #26364B !important;
+div[data-baseweb="option"]:hover {
+    background-color: #EAF3FC !important;
+    color: #527CA3 !important;
 }
 
-/* File uploader */
-
-[data-testid="stFileUploader"] {
-    background-color: #FFFFFF;
-    border: 1px dashed #9BB4CF;
-    border-radius: 10px;
-    padding: 10px;
-}
-
-[data-testid="stFileUploader"] * {
-    color: #26364B !important;
-}
-
-/* Buttons */
-
-.stButton > button,
-.stFormSubmitButton > button {
-    background-color: #3269AE;
-    color: #FFFFFF !important;
-    border: 1px solid #3269AE;
-    border-radius: 8px;
-    font-weight: 600;
-    min-height: 42px;
-}
-
-.stButton > button *,
-.stFormSubmitButton > button * {
-    color: #FFFFFF !important;
-}
-
-.stButton > button:hover,
-.stFormSubmitButton > button:hover {
-    background-color: #214D85;
-    border-color: #214D85;
-    color: #FFFFFF !important;
-}
-
-/* Download button */
-
-.stDownloadButton > button {
-    background-color: #E5EFF9;
-    color: #17365D !important;
-    border: 1px solid #B7CBE0;
-    border-radius: 8px;
-    font-weight: 600;
-}
-
-.stDownloadButton > button * {
-    color: #17365D !important;
-}
-
-/* Cards */
-
-[data-testid="stVerticalBlockBorderWrapper"] {
-    background-color: #FFFFFF;
-    border: 1px solid #DCE5EF;
-    border-radius: 12px;
+/* Selected items */
+.stMultiSelect span[data-baseweb="tag"] {
+    background-color: #E3EFFB !important;
+    color: #527CA3 !important;
 }
 
 /* Tabs */
-
 .stTabs [data-baseweb="tab-list"] {
-    background-color: #EAF1F8;
-    border-radius: 9px;
-    gap: 5px;
+    background-color: #F0F6FC;
+    border-radius: 10px;
+    padding: 5px;
 }
 
 .stTabs [data-baseweb="tab"] {
-    background-color: transparent;
-    color: #17365D !important;
-    border-radius: 8px;
-}
-
-.stTabs [data-baseweb="tab"] * {
-    color: #17365D !important;
+    color: #6689AC !important;
 }
 
 .stTabs [aria-selected="true"] {
     background-color: #FFFFFF !important;
-    border-bottom: 3px solid #3269AE !important;
+    color: #527CA3 !important;
 }
 
-/* Metrics */
-
-[data-testid="stMetric"] {
+/* File uploader */
+[data-testid="stFileUploader"] {
     background-color: #FFFFFF;
-    border: 1px solid #DCE5EF;
-    padding: 14px;
+    border: 1px dashed #BFD5E9;
+    border-radius: 12px;
+    padding: 10px;
+}
+
+[data-testid="stFileUploader"] * {
+    color: #6485A5 !important;
+}
+
+/* Dataframe */
+[data-testid="stDataFrame"] {
+    border: 1px solid #E2EDF7;
     border-radius: 10px;
 }
 
-/* Dataframes */
-
-[data-testid="stDataFrame"] {
-    border: 1px solid #DCE5EF;
-    border-radius: 8px;
+/* Alerts */
+.stAlert {
+    border-radius: 10px;
 }
 
-/* Headings */
-
-.main-heading {
-    color: #17365D;
-    font-size: 34px;
-    font-weight: 700;
-}
-
-.subtitle {
-    color: #64758B;
-    font-size: 16px;
-}
-
-/* Footer */
-
-.footer {
-    text-align: center;
-    color: #75859A;
-    font-size: 13px;
-    padding: 20px;
+/* Horizontal divider */
+hr {
+    border-color: #DFEAF4;
 }
 
 </style>
 """, unsafe_allow_html=True)
 
 
-# =====================================================
-# 7. SESSION STATE
-# =====================================================
+# --------------------------------------------------
+# DATABASE CONNECTION
+# --------------------------------------------------
+
+def get_connection():
+    return sqlite3.connect(DB_FILE, check_same_thread=False)
+
+
+def initialize_database():
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            salt TEXT NOT NULL,
+            role TEXT NOT NULL,
+            is_active INTEGER DEFAULT 1,
+            created_at TEXT
+        )
+    """)
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS databases (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            category TEXT NOT NULL,
+            filename TEXT NOT NULL,
+            file_data BLOB NOT NULL,
+            uploaded_by TEXT,
+            uploaded_at TEXT
+        )
+    """)
+
+    # Migration for older EduScope databases
+    cursor.execute("PRAGMA table_info(users)")
+    existing_columns = [row[1] for row in cursor.fetchall()]
+
+    if "is_active" not in existing_columns:
+        cursor.execute("""
+            ALTER TABLE users
+            ADD COLUMN is_active INTEGER DEFAULT 1
+        """)
+
+    conn.commit()
+    conn.close()
+
+
+initialize_database()
+
+
+# --------------------------------------------------
+# PASSWORD SECURITY
+# --------------------------------------------------
+
+def hash_password(password, salt):
+    return hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        salt.encode("utf-8"),
+        310000
+    ).hex()
+
+
+def create_password_hash(password):
+    salt = secrets.token_hex(16)
+    password_hash = hash_password(password, salt)
+    return password_hash, salt
+
+
+def verify_password(password, stored_hash, salt):
+    return secrets.compare_digest(
+        hash_password(password, salt),
+        stored_hash
+    )
+
+
+# --------------------------------------------------
+# USER FUNCTIONS
+# --------------------------------------------------
+
+def get_user_count():
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT COUNT(*) FROM users")
+    count = cursor.fetchone()[0]
+    conn.close()
+    return count
+
+
+def create_user(name, email, password, role):
+    password_hash, salt = create_password_hash(password)
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute("""
+            INSERT INTO users
+            (name, email, password_hash, salt, role, is_active, created_at)
+            VALUES (?, ?, ?, ?, ?, 1, ?)
+        """, (
+            name,
+            email.lower().strip(),
+            password_hash,
+            salt,
+            role,
+            datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        ))
+
+        conn.commit()
+        return True
+
+    except sqlite3.IntegrityError:
+        return False
+
+    finally:
+        conn.close()
+
+
+def get_user_by_email(email):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT id, name, email, password_hash, salt, role, is_active
+        FROM users
+        WHERE email = ?
+    """, (email.lower().strip(),))
+
+    user = cursor.fetchone()
+    conn.close()
+    return user
+
+
+def get_user_by_id(user_id):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT id, name, email, role, is_active
+        FROM users
+        WHERE id = ?
+    """, (user_id,))
+
+    user = cursor.fetchone()
+    conn.close()
+    return user
+
+
+def get_all_users():
+    conn = get_connection()
+    df = pd.read_sql_query("""
+        SELECT id, name, email, role, is_active, created_at
+        FROM users
+        ORDER BY id
+    """, conn)
+    conn.close()
+    return df
+
+
+def update_user_status(user_id, status):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        UPDATE users
+        SET is_active = ?
+        WHERE id = ? AND role = 'Counsellor'
+    """, (status, user_id))
+
+    conn.commit()
+    conn.close()
+
+
+def delete_user(user_id):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        DELETE FROM users
+        WHERE id = ? AND role = 'Counsellor'
+    """, (user_id,))
+
+    conn.commit()
+    conn.close()
+
+
+# --------------------------------------------------
+# DATABASE FILE FUNCTIONS
+# --------------------------------------------------
+
+def save_database(category, uploaded_file, admin_email):
+    file_data = uploaded_file.getvalue()
+
+    try:
+        excel_file = pd.ExcelFile(io.BytesIO(file_data))
+        if not excel_file.sheet_names:
+            return False, "The Excel file does not contain any worksheets."
+    except Exception:
+        return False, "Please upload a valid Excel workbook."
+
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        INSERT INTO databases
+        (category, filename, file_data, uploaded_by, uploaded_at)
+        VALUES (?, ?, ?, ?, ?)
+    """, (
+        category,
+        uploaded_file.name,
+        file_data,
+        admin_email,
+        datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    ))
+
+    conn.commit()
+    conn.close()
+
+    return True, "Database uploaded successfully."
+
+
+def get_databases(category=None):
+    conn = get_connection()
+
+    if category:
+        df = pd.read_sql_query("""
+            SELECT id, category, filename, uploaded_by, uploaded_at
+            FROM databases
+            WHERE category = ?
+            ORDER BY uploaded_at DESC
+        """, conn, params=(category,))
+    else:
+        df = pd.read_sql_query("""
+            SELECT id, category, filename, uploaded_by, uploaded_at
+            FROM databases
+            ORDER BY uploaded_at DESC
+        """, conn)
+
+    conn.close()
+    return df
+
+
+def get_database_file(database_id):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+        SELECT filename, file_data
+        FROM databases
+        WHERE id = ?
+    """, (database_id,))
+
+    result = cursor.fetchone()
+    conn.close()
+    return result
+
+
+def delete_database(database_id):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "DELETE FROM databases WHERE id = ?",
+        (database_id,)
+    )
+
+    conn.commit()
+    conn.close()
+
+
+def count_databases(category):
+    conn = get_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "SELECT COUNT(*) FROM databases WHERE category = ?",
+        (category,)
+    )
+
+    count = cursor.fetchone()[0]
+    conn.close()
+    return count
+
+
+# --------------------------------------------------
+# SESSION MANAGEMENT
+# --------------------------------------------------
 
 if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
 
-if "user" not in st.session_state:
-    st.session_state.user = None
+if "user_id" not in st.session_state:
+    st.session_state.user_id = None
 
 if "page" not in st.session_state:
     st.session_state.page = "Dashboard"
 
+if "selected_database" not in st.session_state:
+    st.session_state.selected_database = None
 
-def go_to_page(page):
-    st.session_state.page = page
 
+def logout():
+    st.session_state.logged_in = False
+    st.session_state.user_id = None
+    st.session_state.page = "Dashboard"
+    st.session_state.selected_database = None
+    st.rerun()
 
-# =====================================================
-# 8. FIRST ADMIN ACCOUNT SETUP
-# =====================================================
 
-if total_users() == 0:
+# No automatic time-based logout is configured.
+# Account access remains available until Admin disables or deletes it.
 
-    st.markdown(
-        "<h1 style='text-align:center;color:#2457A6;'>🎓 EduScope</h1>",
-        unsafe_allow_html=True
-    )
+if st.session_state.logged_in:
+    current_user = get_user_by_id(st.session_state.user_id)
 
-    st.markdown(
-        "<h3 style='text-align:center;color:#26364B;'>"
-        "Create Your Admin Account</h3>",
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        "<p style='text-align:center;color:#64758B;'>"
-        "Set up your administrator account to get started."
-        "</p>",
-        unsafe_allow_html=True
-    )
-
-    left, center, right = st.columns([1, 1.5, 1])
-
-    with center:
-
-        with st.container(border=True):
-
-            with st.form("initial_admin"):
-
-                name = st.text_input("Admin Name")
-                email = st.text_input("Admin Email")
-
-                password = st.text_input(
-                    "Create Password",
-                    type="password"
-                )
-
-                confirm = st.text_input(
-                    "Confirm Password",
-                    type="password"
-                )
-
-                submitted = st.form_submit_button(
-                    "Create Admin Account",
-                    use_container_width=True
-                )
-
-                if submitted:
-
-                    if not all([name, email, password, confirm]):
-                        st.error("Please complete all fields.")
-
-                    elif not re.fullmatch(
-                        r"[^@\s]+@[^@\s]+\.[^@\s]+",
-                        email.strip()
-                    ):
-                        st.error("Please enter a valid email address.")
-
-                    elif len(password) < 10:
-                        st.error(
-                            "Password must contain at least 10 characters."
-                        )
-
-                    elif password != confirm:
-                        st.error("Passwords do not match.")
-
-                    else:
-
-                        create_user(
-                            name,
-                            email,
-                            password,
-                            "Admin"
-                        )
-
-                        st.success(
-                            "Admin account created successfully!"
-                        )
-
-                        st.rerun()
-
-    st.stop()
-
-
-# =====================================================
-# 9. LOGIN PAGE
-# =====================================================
-
-if not st.session_state.logged_in:
-
-    st.markdown(
-        "<h1 style='text-align:center;color:#2457A6;'>🎓 EduScope</h1>",
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        "<p style='text-align:center;color:#64758B;'>"
-        "Connecting Students with Opportunities."
-        "</p>",
-        unsafe_allow_html=True
-    )
-
-    st.write("")
-
-    left, center, right = st.columns([1, 1.5, 1])
-
-    with center:
-
-        with st.container(border=True):
-
-            st.subheader("Welcome Back!")
-            st.write("Sign in to access your account.")
-
-            with st.form("login_form"):
-
-                email = st.text_input("Email Address")
-
-                password = st.text_input(
-                    "Password",
-                    type="password"
-                )
-
-                login_button = st.form_submit_button(
-                    "Sign In",
-                    use_container_width=True
-                )
-
-                if login_button:
-
-                    user = authenticate(email, password)
-
-                    if user:
-
-                        st.session_state.logged_in = True
-                        st.session_state.user = user
-                        st.session_state.page = "Dashboard"
-
-                        st.rerun()
-
-                    else:
-                        st.error("Incorrect email or password.")
-
-    st.markdown(
-        '<div class="footer">'
-        'EduScope | Student Opportunity Platform'
-        '</div>',
-        unsafe_allow_html=True
-    )
-
-    st.stop()
-
-
-# =====================================================
-# 10. USER INFORMATION
-# =====================================================
-
-user = st.session_state.user
-role = user["role"]
-
-
-# =====================================================
-# 11. SIDEBAR NAVIGATION
-# =====================================================
-
-with st.sidebar:
-
-    st.markdown("# 🎓 EduScope")
-
-    st.caption("Connecting Students with Opportunities.")
-
-    st.divider()
-
-    st.write(f"Welcome, **{user['name']}**")
-
-    st.caption(f"Account: {role}")
-
-    st.divider()
-
-    pages = [
-        "Dashboard",
-        "Summer Programs",
-        "Competitions",
-        "Extracurricular Activities",
-        "Admitted Students"
-    ]
-
-    if role == "Admin":
-        pages += [
-            "Add Database",
-            "Manage Users"
-        ]
-
-    st.radio(
-        "Navigation",
-        pages,
-        key="page",
-        label_visibility="collapsed"
-    )
-
-    st.divider()
-
-    if st.button("🚪 Logout", use_container_width=True):
-
+    if current_user is None or current_user[4] != 1:
         st.session_state.logged_in = False
-        st.session_state.user = None
+        st.session_state.user_id = None
         st.session_state.page = "Dashboard"
-
+        st.warning("Your account is no longer active. Please contact the Admin.")
         st.rerun()
 
 
-page = st.session_state.page
-
-
-# =====================================================
-# 12. DASHBOARD
-# =====================================================
-
-if page == "Dashboard":
-
-    st.markdown(
-        '<div class="main-heading">Welcome to EduScope</div>',
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        '<div class="subtitle">'
-        'Connecting Students with Opportunities.'
-        '</div>',
-        unsafe_allow_html=True
-    )
-
-    st.divider()
-
-    st.subheader("Opportunity Databases")
-
-    st.write(
-        "Explore different student opportunity databases "
-        "from one centralised platform."
-    )
-
-    all_files = get_databases()
-
-    file_counts = {
-        category: len(get_databases(category))
-        for category in CATEGORIES
-    }
-
-    columns = st.columns(2)
-
-    descriptions = {
-        "Summer Programs":
-            "Explore summer schools, academic programmes and enrichment opportunities.",
-
-        "Competitions":
-            "Explore academic competitions, challenges and student contests.",
-
-        "Extracurricular Activities":
-            "Explore activities, leadership programmes and student development.",
-
-        "Admitted Students":
-            "Explore admitted student information and admission-related records."
-    }
-
-    for index, category in enumerate(CATEGORIES):
-
-        with columns[index % 2]:
-
-            with st.container(border=True):
-
-                st.subheader(
-                    f"{CATEGORIES[category]} {category}"
-                )
-
-                st.write(descriptions[category])
-
-                st.caption(
-                    f"Uploaded Excel files: {file_counts[category]}"
-                )
-
-                st.button(
-                    "Explore Database",
-                    key=f"dashboard_{index}",
-                    use_container_width=True,
-                    on_click=go_to_page,
-                    args=(category,)
-                )
-
-            st.write("")
-
-    st.divider()
-
-    st.subheader("Platform Overview")
-
-    c1, c2, c3 = st.columns(3)
-
-    c1.metric("Total Database Files", len(all_files))
-    c2.metric("Database Categories", len(CATEGORIES))
-    c3.metric("Your Account", role)
-
-
-# =====================================================
-# 13. DATABASE EXPLORER
-# =====================================================
-
-elif page in CATEGORIES:
-
-    st.markdown(
-        f'<div class="main-heading">'
-        f'{CATEGORIES[page]} {page}'
-        f'</div>',
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        '<div class="subtitle">'
-        'Browse, search, filter and download opportunity records.'
-        '</div>',
-        unsafe_allow_html=True
-    )
-
-    st.divider()
-
-    files = get_databases(page)
-
-    if not files:
-
-        st.info(
-            f"No Excel database has been uploaded in {page} yet."
-        )
-
-        if role == "Admin":
-
-            st.button(
-                "Go to Add Database",
-                on_click=go_to_page,
-                args=("Add Database",)
-            )
-
-    else:
-
-        file_options = {
-            f"{item[1]} (File ID: {item[0]})": item[0]
-            for item in files
-        }
-
-        selected_file = st.selectbox(
-            "Select Excel Database",
-            list(file_options.keys())
-        )
-
-        file_id = file_options[selected_file]
-
-        file_record = get_file(file_id)
-
-        if file_record:
-
-            filename, file_bytes = file_record
-
-            try:
-
-                excel = pd.ExcelFile(
-                    io.BytesIO(file_bytes)
-                )
-
-                st.write("**Select Worksheet / Category**")
-
-                sheet = st.selectbox(
-                    "Available worksheets",
-                    excel.sheet_names,
-                    label_visibility="collapsed"
-                )
-
-                df = pd.read_excel(
-                    io.BytesIO(file_bytes),
-                    sheet_name=sheet
-                )
-
-                df = df.dropna(how="all")
-
-                st.divider()
-
-                st.subheader("Database Overview")
-
-                a, b = st.columns(2)
-
-                a.metric("Total Records", len(df))
-                b.metric("Total Columns", len(df.columns))
-
-                # -----------------------------
-                # SEARCH
-                # -----------------------------
-
-                st.subheader("Search Records")
-
-                search_term = st.text_input(
-                    "Search by name, subject, keyword or any other information",
-                    placeholder="Type your search..."
-                )
-
-                filtered_df = df.copy()
-
-                if search_term:
-
-                    mask = filtered_df.astype(
-                        "string"
-                    ).fillna("").apply(
-                        lambda column: column.str.contains(
-                            search_term,
-                            case=False,
-                            regex=False
-                        )
-                    ).any(axis=1)
-
-                    filtered_df = filtered_df[mask]
-
-                # -----------------------------
-                # COLUMN FILTERS
-                # -----------------------------
-
-                st.subheader("Filter Records")
-
-                filter_columns = st.multiselect(
-                    "Choose columns for filtering",
-                    list(df.columns),
-                    key=f"filters_{file_id}_{sheet}"
-                )
-
-                for index, column in enumerate(filter_columns):
-
-                    values = sorted(
-                        df[column]
-                        .dropna()
-                        .astype(str)
-                        .unique()
-                        .tolist()
-                    )
-
-                    selected_values = st.multiselect(
-                        f"Select {column}",
-                        values,
-                        key=f"filter_value_{file_id}_{sheet}_{index}"
-                    )
-
-                    if selected_values:
-
-                        filtered_df = filtered_df[
-                            filtered_df[column]
-                            .astype(str)
-                            .isin(selected_values)
-                        ]
-
-                # -----------------------------
-                # COLUMN VISIBILITY
-                # -----------------------------
-
-                st.subheader("Choose Visible Columns")
-
-                selected_columns = st.multiselect(
-                    "Select the columns you want to display",
-                    list(df.columns),
-                    default=list(df.columns),
-                    key=f"columns_{file_id}_{sheet}"
-                )
-
-                st.divider()
-
-                display_df = filtered_df[selected_columns]
-
-                st.write(
-                    f"**{len(filtered_df)} records found.**"
-                )
-
-                if selected_columns:
-
-                    st.dataframe(
-                        display_df,
-                        use_container_width=True,
-                        hide_index=True
-                    )
-
-                    # CSV DOWNLOAD
-
-                    csv_data = display_df.to_csv(
-                        index=False
-                    ).encode("utf-8-sig")
-
-                    # EXCEL DOWNLOAD
-
-                    excel_output = io.BytesIO()
-
-                    with pd.ExcelWriter(
-                        excel_output,
-                        engine="openpyxl"
-                    ) as writer:
-
-                        display_df.to_excel(
-                            writer,
-                            index=False,
-                            sheet_name="Filtered Records"
-                        )
-
-                    d1, d2 = st.columns(2)
-
-                    with d1:
-
-                        st.download_button(
-                            "⬇️ Download CSV",
-                            csv_data,
-                            file_name="eduscope_filtered.csv",
-                            mime="text/csv",
-                            use_container_width=True
-                        )
-
-                    with d2:
-
-                        st.download_button(
-                            "⬇️ Download Excel",
-                            excel_output.getvalue(),
-                            file_name="eduscope_filtered.xlsx",
-                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                            use_container_width=True
-                        )
-
-                else:
-
-                    st.warning(
-                        "Please select at least one column to display."
-                    )
-
-            except Exception as error:
-
-                st.error(
-                    f"Unable to read the Excel database: {error}"
-                )
-
-
-# =====================================================
-# 14. ADMIN - ADD DATABASE
-# =====================================================
-
-elif page == "Add Database" and role == "Admin":
-
-    st.markdown(
-        '<div class="main-heading">Add Database</div>',
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        '<div class="subtitle">'
-        'Upload and manage your four opportunity databases.'
-        '</div>',
-        unsafe_allow_html=True
-    )
-
-    st.divider()
-
-    st.info(
-        "Choose the correct tab below. Each tab accepts "
-        "Excel files for its own database category."
-    )
-
-    # Four separate upload tabs
-
-    upload_tabs = st.tabs([
-        "☀️ Summer Programs",
-        "🏆 Competitions",
-        "🎨 Extracurricular Activities",
-        "🎓 Admitted Students"
-    ])
-
-    for index, category in enumerate(CATEGORIES):
-
-        with upload_tabs[index]:
-
-            st.subheader(
-                f"{CATEGORIES[category]} Upload {category}"
-            )
-
-            st.write(
-                f"Upload the Excel workbook belonging to {category}."
-            )
-
-            with st.form(
-                key=f"upload_form_{index}"
-            ):
-
-                uploaded_file = st.file_uploader(
-                    f"Choose {category} Excel File",
-                    type=["xlsx", "xls"],
-                    key=f"file_uploader_{index}"
-                )
-
-                upload_button = st.form_submit_button(
-                    "Upload Excel Database",
-                    use_container_width=True
-                )
-
-                if upload_button:
-
-                    if uploaded_file is None:
-
-                        st.error(
-                            "Please select an Excel file first."
-                        )
-
-                    else:
-
-                        try:
-
-                            file_data = uploaded_file.getvalue()
-
-                            # Validate Excel workbook and worksheets
-
-                            excel = pd.ExcelFile(
-                                io.BytesIO(file_data)
-                            )
-
-                            if not excel.sheet_names:
-                                st.error(
-                                    "The workbook does not contain worksheets."
-                                )
-
-                            else:
-
-                                save_database(
-                                    category,
-                                    uploaded_file.name,
-                                    file_data,
-                                    user["email"]
-                                )
-
-                                st.success(
-                                    f"{uploaded_file.name} uploaded successfully!"
-                                )
-
-                                st.write(
-                                    "Detected worksheets:",
-                                    ", ".join(excel.sheet_names)
-                                )
-
-                        except Exception as error:
-
-                            st.error(
-                                f"Upload failed: {error}"
-                            )
-
-            st.divider()
-
-            st.subheader("Uploaded Files")
-
-            category_files = get_databases(category)
-
-            if category_files:
-
-                for item in category_files:
-
-                    file_id, filename, uploaded_at, uploaded_by = item
-
-                    with st.container(border=True):
-
-                        st.write(f"**{filename}**")
-
-                        st.caption(
-                            f"Uploaded: {uploaded_at} | "
-                            f"By: {uploaded_by}"
-                        )
-
-                        confirm_key = f"confirm_delete_{file_id}"
-
-                        if st.button(
-                            "Delete File",
-                            key=f"delete_{file_id}"
-                        ):
-
-                            st.session_state[confirm_key] = True
-
-                        if st.session_state.get(
-                            confirm_key,
-                            False
-                        ):
-
-                            st.warning(
-                                "Are you sure you want to delete this database?"
-                            )
-
-                            yes, no = st.columns(2)
-
-                            with yes:
-
-                                if st.button(
-                                    "Confirm Delete",
-                                    key=f"confirm_yes_{file_id}"
-                                ):
-
-                                    delete_database(file_id)
-
-                                    st.session_state.pop(
-                                        confirm_key,
-                                        None
-                                    )
-
-                                    st.success("Database deleted.")
-                                    st.rerun()
-
-                            with no:
-
-                                if st.button(
-                                    "Cancel",
-                                    key=f"confirm_no_{file_id}"
-                                ):
-
-                                    st.session_state.pop(
-                                        confirm_key,
-                                        None
-                                    )
-
-                                    st.rerun()
-
+# --------------------------------------------------
+# FIRST ADMIN SETUP
+# --------------------------------------------------
+
+def first_admin_setup():
+    st.markdown("<h1>🎓 EduScope</h1>", unsafe_allow_html=True)
+    st.markdown("### Create your Admin account")
+    st.write("Set up the first Admin account to start using EduScope.")
+
+    with st.form("first_admin_form"):
+        name = st.text_input("Admin Name")
+        email = st.text_input("Admin Email")
+        password = st.text_input("Create Password", type="password")
+        confirm_password = st.text_input("Confirm Password", type="password")
+
+        submitted = st.form_submit_button("Create Admin Account")
+
+        if submitted:
+            if not name.strip() or not email.strip():
+                st.error("Please enter your name and email.")
+            elif not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+                st.error("Please enter a valid email address.")
+            elif len(password) < 10:
+                st.error("Password must contain at least 10 characters.")
+            elif password != confirm_password:
+                st.error("Passwords do not match.")
             else:
-
-                st.info(
-                    f"No {category} files uploaded yet."
+                created = create_user(
+                    name.strip(),
+                    email,
+                    password,
+                    "Admin"
                 )
 
+                if created:
+                    st.success("Admin account created. Please log in.")
+                    st.rerun()
+                else:
+                    st.error("This email is already registered.")
 
-# =====================================================
-# 15. ADMIN - MANAGE USERS
-# =====================================================
 
-elif page == "Manage Users" and role == "Admin":
+# --------------------------------------------------
+# LOGIN PAGE
+# --------------------------------------------------
 
-    st.markdown(
-        '<div class="main-heading">Manage Users</div>',
-        unsafe_allow_html=True
-    )
+def login_page():
+    st.markdown("<h1>🎓 Welcome to EduScope</h1>", unsafe_allow_html=True)
+    st.markdown("#### Student Opportunity Platform")
+    st.write("Log in to explore student opportunities.")
 
-    st.markdown(
-        '<div class="subtitle">'
-        'Create and manage counsellor access.'
-        '</div>',
-        unsafe_allow_html=True
-    )
+    left, center, right = st.columns([1, 1.3, 1])
 
-    st.divider()
+    with center:
+        st.markdown("""
+        <div class="edu-card">
+            <h3>Login to your account</h3>
+            <p>Access the EduScope opportunity database.</p>
+        </div>
+        """, unsafe_allow_html=True)
 
-    st.subheader("Create Counsellor Account")
-
-    with st.container(border=True):
-
-        with st.form("create_counsellor"):
-
-            name = st.text_input("Counsellor Name")
-
-            email = st.text_input("Counsellor Email")
-
-            password = st.text_input(
-                "Temporary Password",
-                type="password"
-            )
+        with st.form("login_form"):
+            email = st.text_input("Email Address")
+            password = st.text_input("Password", type="password")
 
             submitted = st.form_submit_button(
-                "Create Counsellor Account",
+                "Login",
                 use_container_width=True
             )
 
             if submitted:
+                user = get_user_by_email(email)
 
-                if not all([name, email, password]):
+                if user is None:
+                    st.error("Account not found.")
 
-                    st.error("Please complete all fields.")
+                elif user[6] != 1:
+                    st.error("Your account is inactive. Contact the Admin.")
 
-                elif not re.fullmatch(
-                    r"[^@\s]+@[^@\s]+\.[^@\s]+",
-                    email.strip()
-                ):
-
-                    st.error("Please enter a valid email address.")
-
-                elif len(password) < 10:
-
-                    st.error(
-                        "Password must contain at least 10 characters."
-                    )
-
-                elif create_user(
-                    name,
-                    email,
-                    password,
-                    "Counsellor"
-                ):
-
-                    st.success(
-                        "Counsellor account created successfully!"
-                    )
+                elif verify_password(password, user[3], user[4]):
+                    st.session_state.logged_in = True
+                    st.session_state.user_id = user[0]
+                    st.session_state.page = "Dashboard"
+                    st.rerun()
 
                 else:
+                    st.error("Incorrect email or password.")
 
-                    st.error(
-                        "This email address is already registered."
-                    )
+
+# --------------------------------------------------
+# DASHBOARD
+# --------------------------------------------------
+
+def dashboard_page():
+    st.title("Dashboard")
+    st.write("Explore the available student opportunity databases.")
+
+    categories = [
+        ("Summer Programs", "Explore summer schools, research and academic programmes.", "🌞"),
+        ("Competitions", "Explore academic, creative and other competitions.", "🏆"),
+        ("Extracurricular Activities", "Explore activities beyond classroom learning.", "🎨"),
+        ("Admitted Students", "Browse admitted student information.", "🎓")
+    ]
+
+    for row_start in range(0, len(categories), 2):
+        columns = st.columns(2)
+
+        for index, column in enumerate(columns):
+            item_index = row_start + index
+
+            if item_index >= len(categories):
+                continue
+
+            category, description, emoji = categories[item_index]
+            total = count_databases(category)
+
+            with column:
+                st.markdown(f"""
+                <div class="edu-card">
+                    <h3>{emoji} {category}</h3>
+                    <p>{description}</p>
+                    <p><b>Uploaded files:</b> {total}</p>
+                </div>
+                """, unsafe_allow_html=True)
+
+                if st.button(
+                    f"Explore {category}",
+                    key=f"explore_{item_index}",
+                    use_container_width=True
+                ):
+                    st.session_state.page = category
+                    st.rerun()
+
+
+# --------------------------------------------------
+# DATABASE EXPLORER
+# --------------------------------------------------
+
+def database_explorer(category):
+    st.title(category)
+    st.write("Browse, search, filter and download database information.")
+
+    databases = get_databases(category)
+
+    if databases.empty:
+        st.info("No database has been uploaded in this category yet.")
+        return
+
+    database_options = {
+        f"{row['filename']} (Uploaded: {row['uploaded_at']})": row["id"]
+        for _, row in databases.iterrows()
+    }
+
+    selected_file = st.selectbox(
+        "Select Database File",
+        options=list(database_options.keys()),
+        key=f"file_{category}"
+    )
+
+    database_id = database_options[selected_file]
+    file_record = get_database_file(database_id)
+
+    if not file_record:
+        st.error("The selected database could not be found.")
+        return
+
+    filename, file_data = file_record
+
+    try:
+        excel = pd.ExcelFile(io.BytesIO(file_data))
+    except Exception:
+        st.error("Unable to read this Excel workbook.")
+        return
+
+    st.markdown("### Select Worksheet")
+
+    sheet_name = st.selectbox(
+        "Choose a worksheet",
+        excel.sheet_names,
+        key=f"sheet_{database_id}"
+    )
+
+    try:
+        df = pd.read_excel(
+            io.BytesIO(file_data),
+            sheet_name=sheet_name
+        )
+    except Exception as error:
+        st.error(f"Unable to read worksheet: {error}")
+        return
+
+    if df.empty:
+        st.warning("This worksheet is empty.")
+        return
+
+    st.markdown("### Database Overview")
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("Total Records", len(df))
+    col2.metric("Total Columns", len(df.columns))
+    col3.metric("Worksheet", sheet_name)
 
     st.divider()
 
-    st.subheader("Registered Users")
+    # SEARCH
+    st.markdown("### Search")
 
-    users = get_all_users()
+    search_text = st.text_input(
+        "Search across all columns",
+        key=f"search_{database_id}_{sheet_name}",
+        placeholder="Enter a name, keyword, subject or other information..."
+    )
 
-    users_df = pd.DataFrame(
-        users,
-        columns=[
-            "Name",
-            "Email",
-            "Role",
-            "Created At"
-        ]
+    filtered_df = df.copy()
+
+    if search_text.strip():
+        search_mask = filtered_df.astype(str).apply(
+            lambda column: column.str.contains(
+                search_text,
+                case=False,
+                na=False,
+                regex=False
+            )
+        ).any(axis=1)
+
+        filtered_df = filtered_df[search_mask]
+
+    # FILTERS
+    st.markdown("### Filters")
+
+    filter_columns = st.multiselect(
+        "Select columns to filter",
+        options=list(filtered_df.columns),
+        key=f"filter_columns_{database_id}_{sheet_name}"
+    )
+
+    for column in filter_columns:
+        available_values = (
+            filtered_df[column]
+            .fillna("")
+            .astype(str)
+            .unique()
+            .tolist()
+        )
+
+        selected_values = st.multiselect(
+            f"Filter by {column}",
+            options=available_values,
+            key=f"filter_{database_id}_{sheet_name}_{column}"
+        )
+
+        if selected_values:
+            filtered_df = filtered_df[
+                filtered_df[column].fillna("").astype(str).isin(
+                    selected_values
+                )
+            ]
+
+    st.divider()
+
+    # DISPLAY COLUMNS
+    st.markdown("### Display Columns")
+
+    selected_columns = st.multiselect(
+        "Choose which columns you want to see",
+        options=list(filtered_df.columns),
+        default=list(filtered_df.columns),
+        key=f"display_{database_id}_{sheet_name}"
+    )
+
+    if not selected_columns:
+        st.warning("Please select at least one column to display.")
+        return
+
+    display_df = filtered_df[selected_columns]
+
+    st.markdown("### Database Records")
+
+    st.caption(
+        f"Showing {len(display_df)} records out of {len(df)} total records."
     )
 
     st.dataframe(
-        users_df,
+        display_df,
         use_container_width=True,
         hide_index=True
     )
 
-    st.caption(
-        "Only Admin accounts can create new user accounts."
+    # DOWNLOADS
+    st.markdown("### Download Data")
+
+    csv_data = display_df.to_csv(index=False).encode("utf-8-sig")
+
+    excel_buffer = io.BytesIO()
+
+    with pd.ExcelWriter(
+        excel_buffer,
+        engine="openpyxl"
+    ) as writer:
+        display_df.to_excel(
+            writer,
+            index=False,
+            sheet_name="Filtered Data"
+        )
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.download_button(
+            "Download CSV",
+            data=csv_data,
+            file_name=f"{category}_{sheet_name}.csv",
+            mime="text/csv",
+            use_container_width=True
+        )
+
+    with col2:
+        st.download_button(
+            "Download Excel",
+            data=excel_buffer.getvalue(),
+            file_name=f"{category}_{sheet_name}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            use_container_width=True
+        )
+
+
+# --------------------------------------------------
+# ADMIN - ADD DATABASE
+# --------------------------------------------------
+
+def add_database_page():
+    st.title("Add Database")
+    st.write("Upload Excel workbooks into the appropriate database category.")
+
+    tabs = st.tabs(DATABASE_CATEGORIES)
+
+    for category, tab in zip(DATABASE_CATEGORIES, tabs):
+
+        with tab:
+            st.markdown(f"### Upload {category}")
+
+            uploaded_file = st.file_uploader(
+                f"Choose an Excel file for {category}",
+                type=["xlsx", "xls"],
+                key=f"upload_{category}"
+            )
+
+            if uploaded_file is not None:
+                st.info(f"Selected file: {uploaded_file.name}")
+
+                if st.button(
+                    "Upload Database",
+                    key=f"upload_button_{category}"
+                ):
+                    success, message = save_database(
+                        category,
+                        uploaded_file,
+                        st.session_state.user_email
+                    )
+
+                    if success:
+                        st.success(message)
+                        st.rerun()
+                    else:
+                        st.error(message)
+
+            st.divider()
+            st.markdown(f"#### Uploaded {category} Files")
+
+            files_df = get_databases(category)
+
+            if files_df.empty:
+                st.info("No files uploaded yet.")
+            else:
+                st.dataframe(
+                    files_df[["filename", "uploaded_by", "uploaded_at"]],
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                file_options = {
+                    f"{row['filename']} (ID: {row['id']})": row["id"]
+                    for _, row in files_df.iterrows()
+                }
+
+                selected_to_delete = st.selectbox(
+                    "Select a file to delete",
+                    options=list(file_options.keys()),
+                    key=f"delete_select_{category}"
+                )
+
+                confirm_delete = st.checkbox(
+                    "I confirm that I want to delete this database file.",
+                    key=f"confirm_delete_{category}"
+                )
+
+                if st.button(
+                    "Delete Selected File",
+                    key=f"delete_button_{category}"
+                ):
+                    if confirm_delete:
+                        delete_database(
+                            file_options[selected_to_delete]
+                        )
+                        st.success("Database file deleted.")
+                        st.rerun()
+                    else:
+                        st.warning("Please confirm before deleting.")
+
+
+# --------------------------------------------------
+# ADMIN - MANAGE COUNSELLORS
+# --------------------------------------------------
+
+def manage_users_page():
+    st.title("Manage Counsellor Accounts")
+    st.write("Only Admin can create and manage Counsellor accounts.")
+
+    st.markdown("### Create New Counsellor Account")
+
+    with st.form("create_counsellor_form"):
+        name = st.text_input("Counsellor Name")
+        email = st.text_input("Counsellor Email")
+        password = st.text_input(
+            "Temporary Password",
+            type="password"
+        )
+        confirm_password = st.text_input(
+            "Confirm Password",
+            type="password"
+        )
+
+        submitted = st.form_submit_button("Create Counsellor Account")
+
+        if submitted:
+            if not name.strip() or not email.strip():
+                st.error("Please enter the counsellor name and email.")
+            elif not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+                st.error("Please enter a valid email address.")
+            elif len(password) < 10:
+                st.error("Password must contain at least 10 characters.")
+            elif password != confirm_password:
+                st.error("Passwords do not match.")
+            else:
+                created = create_user(
+                    name.strip(),
+                    email,
+                    password,
+                    "Counsellor"
+                )
+
+                if created:
+                    st.success("Counsellor account created successfully.")
+                    st.rerun()
+                else:
+                    st.error("An account with this email already exists.")
+
+    st.divider()
+
+    st.markdown("### Existing Accounts")
+
+    users_df = get_all_users()
+
+    counsellors = users_df[
+        users_df["role"] == "Counsellor"
+    ].copy()
+
+    if counsellors.empty:
+        st.info("No Counsellor accounts have been created yet.")
+        return
+
+    counsellors["Account Status"] = counsellors["is_active"].map({
+        1: "Active",
+        0: "Disabled"
+    })
+
+    st.dataframe(
+        counsellors[
+            ["name", "email", "Account Status", "created_at"]
+        ],
+        use_container_width=True,
+        hide_index=True
     )
 
+    st.markdown("### Update Counsellor Access")
 
-# =====================================================
-# 16. FOOTER
-# =====================================================
+    account_options = {
+        f"{row['name']} - {row['email']}": row["id"]
+        for _, row in counsellors.iterrows()
+    }
 
-st.divider()
+    selected_account = st.selectbox(
+        "Select Counsellor",
+        options=list(account_options.keys())
+    )
 
-st.markdown(
-    '<div class="footer">'
-    '© 2026 EduScope | Connecting Students with Opportunities.'
-    '</div>',
-    unsafe_allow_html=True
-)
+    selected_id = account_options[selected_account]
+
+    selected_user = counsellors[
+        counsellors["id"] == selected_id
+    ].iloc[0]
+
+    if selected_user["is_active"] == 1:
+        if st.button("Disable Counsellor Account"):
+            update_user_status(selected_id, 0)
+            st.success("Counsellor account disabled.")
+            st.rerun()
+    else:
+        if st.button("Enable Counsellor Account"):
+            update_user_status(selected_id, 1)
+            st.success("Counsellor account enabled.")
+            st.rerun()
+
+    st.divider()
+
+    st.markdown("### Delete Counsellor Account")
+
+    st.warning("Deleting an account permanently removes that user account.")
+
+    confirm_delete = st.checkbox(
+        "I confirm that I want to permanently delete this account."
+    )
+
+    if st.button("Delete Counsellor Account"):
+        if confirm_delete:
+            delete_user(selected_id)
+            st.success("Counsellor account deleted.")
+            st.rerun()
+        else:
+            st.warning("Please confirm before deleting.")
+
+
+# --------------------------------------------------
+# MAIN APPLICATION
+# --------------------------------------------------
+
+if get_user_count() == 0:
+    first_admin_setup()
+
+elif not st.session_state.logged_in:
+    login_page()
+
+else:
+    current_user = get_user_by_id(st.session_state.user_id)
+
+    st.session_state.user_email = current_user[2]
+    user_name = current_user[1]
+    user_role = current_user[3]
+
+    # SIDEBAR
+    with st.sidebar:
+        st.markdown("## 🎓 EduScope")
+        st.caption("Student Opportunity Platform")
+
+        st.divider()
+
+        st.write(f"**Welcome, {user_name}**")
+        st.caption(f"Account type: {user_role}")
+
+        st.divider()
+
+        pages = [
+            "Dashboard",
+            "Summer Programs",
+            "Competitions",
+            "Extracurricular Activities",
+            "Admitted Students"
+        ]
+
+        if user_role == "Admin":
+            pages.extend([
+                "Add Database",
+                "Manage Users"
+            ])
+
+        selected_page = st.radio(
+            "Navigation",
+            pages,
+            key="navigation"
+        )
+
+        st.session_state.page = selected_page
+
+        st.divider()
+
+        if st.button("Logout", use_container_width=True):
+            logout()
+
+    # PAGE ROUTING
+    if st.session_state.page == "Dashboard":
+        dashboard_page()
+
+    elif st.session_state.page in DATABASE_CATEGORIES:
+        database_explorer(st.session_state.page)
+
+    elif st.session_state.page == "Add Database":
+        if user_role == "Admin":
+            add_database_page()
+        else:
+            st.error("You do not have permission to access this page.")
+
+    elif st.session_state.page == "Manage Users":
+        if user_role == "Admin":
+            manage_users_page()
+        else:
+            st.error("You do not have permission to access this page.")
