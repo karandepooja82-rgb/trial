@@ -1,9 +1,9 @@
 
 import streamlit as st
 
-# -----------------------------------------
-# PAGE CONFIGURATION
-# -----------------------------------------
+# =========================================
+# 1. PAGE CONFIGURATION
+# =========================================
 
 st.set_page_config(
     page_title="Eduscope | Student Opportunity Platform",
@@ -12,9 +12,10 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# -----------------------------------------
-# CUSTOM CSS
-# -----------------------------------------
+
+# =========================================
+# 2. CUSTOM CSS
+# =========================================
 
 st.markdown("""
 <style>
@@ -22,6 +23,8 @@ st.markdown("""
 .stApp {
     background-color: #F5F7FB;
 }
+
+/* Sidebar */
 
 [data-testid="stSidebar"] {
     background-color: #102A43;
@@ -31,10 +34,13 @@ st.markdown("""
     color: white !important;
 }
 
+/* Main headings */
+
 .main-title {
     color: #17365D;
-    font-size: 38px;
+    font-size: 36px;
     font-weight: 700;
+    margin-bottom: 5px;
 }
 
 .tagline {
@@ -48,19 +54,51 @@ st.markdown("""
     font-weight: 600;
 }
 
-div[data-testid="stMetric"] {
+/* Database cards */
+
+div[data-testid="stVerticalBlockBorderWrapper"] {
     background-color: white;
-    padding: 18px;
     border-radius: 12px;
-    border: 1px solid #E2E8F0;
+}
+
+/* Buttons */
+
+.stButton > button {
+    border-radius: 8px;
+    font-weight: 600;
+    min-height: 42px;
+}
+
+/* Footer */
+
+.footer {
+    text-align: center;
+    color: #718096;
+    font-size: 13px;
+    padding: 15px;
 }
 
 </style>
 """, unsafe_allow_html=True)
 
-# -----------------------------------------
-# SIDEBAR
-# -----------------------------------------
+
+# =========================================
+# 3. NAVIGATION FUNCTION
+# =========================================
+
+def change_page(selected_page):
+    st.session_state.page = selected_page
+
+
+# Set the default page
+
+if "page" not in st.session_state:
+    st.session_state.page = "Dashboard"
+
+
+# =========================================
+# 4. SIDEBAR NAVIGATION
+# =========================================
 
 with st.sidebar:
 
@@ -81,17 +119,18 @@ with st.sidebar:
             "Extracurricular Activities",
             "Admitted Students"
         ],
+        key="page",
         label_visibility="collapsed"
     )
 
     st.divider()
 
-    st.caption("Eduscope | Student Opportunity Platform")
+    st.caption("Student Opportunity Platform")
 
 
-# -----------------------------------------
-# DASHBOARD
-# -----------------------------------------
+# =========================================
+# 5. DASHBOARD PAGE
+# =========================================
 
 if page == "Dashboard":
 
@@ -101,7 +140,9 @@ if page == "Dashboard":
     )
 
     st.markdown(
-        '<p class="tagline">Connecting Students with Opportunities.</p>',
+        '<p class="tagline">'
+        'Connecting Students with Opportunities.'
+        '</p>',
         unsafe_allow_html=True
     )
 
@@ -117,86 +158,150 @@ if page == "Dashboard":
         "from one centralised platform."
     )
 
+    st.write("")
+
+    # -------------------------------------
     # DATABASE CARDS
+    # -------------------------------------
 
     col1, col2 = st.columns(2)
 
+    # Summer Programs
+
     with col1:
+
         with st.container(border=True):
+
             st.subheader("☀️ Summer Programs")
+
             st.write(
                 "Explore summer schools, academic programs "
                 "and enrichment opportunities."
             )
-            if st.button("Explore Summer Programs", key="summer"):
-                st.session_state.selected_page = "Summer Programs"
-                st.rerun()
+
+            st.button(
+                "Explore Summer Programs",
+                key="summer",
+                use_container_width=True,
+                on_click=change_page,
+                args=("Summer Programs",)
+            )
+
+        st.write("")
+
+        # Competitions
 
         with st.container(border=True):
+
             st.subheader("🏆 Competitions")
+
             st.write(
                 "Explore academic competitions, challenges "
                 "and student contests."
             )
-            if st.button("Explore Competitions", key="competitions"):
-                st.session_state.selected_page = "Competitions"
-                st.rerun()
+
+            st.button(
+                "Explore Competitions",
+                key="competitions",
+                use_container_width=True,
+                on_click=change_page,
+                args=("Competitions",)
+            )
+
+    # Extracurricular Activities and Admitted Students
 
     with col2:
+
         with st.container(border=True):
+
             st.subheader("🎨 Extracurricular Activities")
+
             st.write(
                 "Explore activities, leadership programs "
                 "and student development opportunities."
             )
-            if st.button("Explore Activities", key="activities"):
-                st.session_state.selected_page = "Extracurricular Activities"
-                st.rerun()
+
+            st.button(
+                "Explore Activities",
+                key="activities",
+                use_container_width=True,
+                on_click=change_page,
+                args=("Extracurricular Activities",)
+            )
+
+        st.write("")
 
         with st.container(border=True):
+
             st.subheader("🎓 Admitted Students")
+
             st.write(
                 "Explore admitted student information "
                 "and admission-related records."
             )
-            if st.button("Explore Admitted Students", key="admitted"):
-                st.session_state.selected_page = "Admitted Students"
-                st.rerun()
+
+            st.button(
+                "Explore Admitted Students",
+                key="admitted",
+                use_container_width=True,
+                on_click=change_page,
+                args=("Admitted Students",)
+            )
 
     st.divider()
 
     st.info(
-        "Select a database from the sidebar to explore its records."
+        "Select a database to explore its records. "
+        "Database integration will be added in upcoming stages."
     )
 
 
-# -----------------------------------------
-# DATABASE SECTION PLACEHOLDERS
-# -----------------------------------------
+# =========================================
+# 6. DATABASE PAGE PLACEHOLDERS
+# =========================================
 
 else:
 
     st.markdown(
-        '<p class="main-title">' + page + '</p>',
+        f'<p class="main-title">{page}</p>',
         unsafe_allow_html=True
     )
 
-    st.write(
-        "This database section will display its Excel "
-        "worksheets, categories and opportunity records."
+    st.markdown(
+        '<p class="tagline">'
+        'Explore student opportunities and information.'
+        '</p>',
+        unsafe_allow_html=True
     )
+
+    st.divider()
 
     st.info(
-        "Database integration will be added in the next development stages."
+        f"The {page} database will be connected in an "
+        "upcoming development stage."
+    )
+
+    st.write(
+        "The website will automatically detect Excel "
+        "worksheets and display their names as categories."
+    )
+
+    st.button(
+        "← Back to Dashboard",
+        on_click=change_page,
+        args=("Dashboard",)
     )
 
 
-# -----------------------------------------
-# FOOTER
-# -----------------------------------------
+# =========================================
+# 7. FOOTER
+# =========================================
 
 st.divider()
 
-st.caption(
-    "© 2026 Eduscope | Connecting Students with Opportunities."
+st.markdown(
+    '<div class="footer">'
+    '© 2026 Eduscope | Connecting Students with Opportunities.'
+    '</div>',
+    unsafe_allow_html=True
 )
