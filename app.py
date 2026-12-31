@@ -113,56 +113,88 @@ def create_admin(name, email, password):
 
 # ---------------- LIGHT THEME CSS ----------------
 
+
 st.markdown("""
 <style>
 
+/* Light page background */
 .stApp {
-    background: #F5F8FD;
+    background-color: #F5F8FD;
 }
 
-.block-container {
-    max-width: 650px;
-    padding-top: 3rem;
+/* Main text */
+.stApp p,
+.stApp label,
+.stApp span,
+.stApp li,
+.stApp div[data-testid="stMarkdownContainer"] {
+    color: #34495E;
 }
 
-.login-card {
-    background: white;
-    border: 1px solid #DFE8F2;
-    border-radius: 18px;
-    padding: 30px;
-    margin-top: 15px;
-    box-shadow: 0 5px 22px rgba(100,130,160,0.08);
+/* Headings */
+.stApp h1,
+.stApp h2,
+.stApp h3 {
+    color: #315D85 !important;
 }
 
-h1, h2, h3 {
-    color: #496F98;
+/* Captions */
+.stCaption,
+[data-testid="stCaptionContainer"] {
+    color: #52677D !important;
 }
 
+/* Input fields */
 .stTextInput input {
-    background: white !important;
-    color: #40566E !important;
-    border: 1px solid #CCDCEB !important;
+    background-color: #FFFFFF !important;
+    color: #263D53 !important;
+    border: 1px solid #9DB5CC !important;
     border-radius: 9px !important;
     min-height: 44px;
 }
 
-.stTextInput label {
-    color: #526B83 !important;
+/* Input placeholder */
+.stTextInput input::placeholder {
+    color: #718397 !important;
+    opacity: 1 !important;
 }
 
+/* Input labels */
+.stTextInput label {
+    color: #34495E !important;
+    font-weight: 600 !important;
+}
+
+/* Buttons */
 .stButton button,
 .stFormSubmitButton button {
-    background: #DCEBFA !important;
-    color: #365F89 !important;
-    border: 1px solid #C6DCEC !important;
+    background-color: #D6E8F8 !important;
+    color: #244D73 !important;
+    border: 1px solid #9CBBD8 !important;
     border-radius: 9px !important;
-    font-weight: 600;
+    font-weight: 700 !important;
     min-height: 44px;
 }
 
+/* Button hover */
 .stButton button:hover,
 .stFormSubmitButton button:hover {
-    background: #CFE2F5 !important;
+    background-color: #C3DCF2 !important;
+    color: #183F65 !important;
+}
+
+/* Login card */
+.login-card {
+    background-color: #FFFFFF;
+    border: 1px solid #CFDCE9;
+    border-radius: 18px;
+    padding: 30px;
+    box-shadow: 0 5px 22px rgba(80,110,140,0.10);
+}
+
+/* Divider */
+.stApp hr {
+    border-color: #D5E0EA;
 }
 
 </style>
